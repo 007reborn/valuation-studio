@@ -53,8 +53,8 @@ for (const [from, to] of [
 
 /* 2. compile the suite */
 const raw = JSON.parse(fs.readFileSync("suite_src2.json", "utf8"));
-const SUITE_FILES = ["suite_live_engine.js", "suite_sync.js", "suite_core.jsx", "suite_ratios.jsx", "suite_credit.jsx", "suite_wc.jsx", "suite_fpa.jsx", "suite_dcf.jsx",
-  "suite_live.jsx", "suite_reports.jsx", "suite_ai.jsx"];
+const SUITE_FILES = ["suite_calc_engine.js", "suite_live_engine.js", "suite_sync.js", "suite_core.jsx", "suite_ratios.jsx", "suite_credit.jsx", "suite_wc.jsx", "suite_fpa.jsx", "suite_dcf.jsx",
+  "suite_live.jsx", "suite_reports.jsx", "suite_ai.jsx", "suite_calc.jsx"];
 let suiteFiles = SUITE_FILES.map(f => fs.readFileSync(f, "utf8")).join("\n");
 /* The public edition declares no connector access, so it doesn't ask the runtime for it either. */
 if (PUBLIC) { const from = 'await window.claude.use("mcp")', n = suiteFiles.split(from).length - 1;
@@ -125,7 +125,7 @@ barGroup.arguments.slice(2).forEach(a => {
 });
 if (wrapped !== 5) throw new Error("expected 5 DCF-only app-bar controls, wrapped " + wrapped);
 /* d. subtitle */
-edits.push([subJoin.start, subJoin.end, `(space === "dcf" ? ${src(subJoin)} : space === "fpa" ? "Budget against actual · year-on-year bridges · ₹ crore" : space === "find" ? ${JSON.stringify(PUBLIC ? "Every company in this edition, by name or industry" : "Search any listed company · compare it in every workspace")} : space === "research" ? "Annual reports and filings · AI analysis" : ${JSON.stringify(PUBLIC ? "47 verified companies and the pre-loaded library · ₹ crore" : "47 verified companies + any company loaded live · ₹ crore")})`]);
+edits.push([subJoin.start, subJoin.end, `(space === "dcf" ? ${src(subJoin)} : space === "fpa" ? "Budget against actual · year-on-year bridges · ₹ crore" : space === "find" ? ${JSON.stringify(PUBLIC ? "Every company in this edition, by name or industry" : "Search any listed company · compare it in every workspace")} : space === "research" ? "Annual reports and filings · AI analysis" : space === "calc" ? "Time value · NPV · IRR · loans · bonds · depreciation" : ${JSON.stringify(PUBLIC ? "47 verified companies and the pre-loaded library · ₹ crore" : "47 verified companies + any company loaded live · ₹ crore")})`]);
 /* e. main container: nav first, DCF content only in the DCF space, suite otherwise */
 const kids = mainBox.arguments.slice(2);
 edits.push([kids[0].start, kids[0].start, `React.createElement(SuiteNav, { space, onChange: setSpace }), space === "dcf" && React.createElement(DcfPicker, { loadPreset, resetAll, co, setCompsIn, setWaccIn, waccIn, flash, addLog }), `]);

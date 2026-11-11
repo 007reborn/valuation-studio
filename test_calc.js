@@ -1,0 +1,16 @@
+const FINCALC = require("./suite_calc_engine.js"); let bad = 0;
+const ok = (n, got, want, tol = 1e-4) => { const p = Math.abs(got - want) <= tol * Math.max(1, Math.abs(want)); if (!p) bad++; console.log((p ? "ok   " : "FAIL ") + n, got, want); };
+const L = { n: 360, iy: 6, pv: 200000, pmt: 0, fv: 0, py: 12, cy: 12 };
+ok("mortgage pmt", FINCALC.tvm(L, "pmt"), -1199.1010503);
+ok("fv 1000@5% 10y", FINCALC.tvm({ n: 10, iy: 5, pv: -1000, pmt: 0, fv: 0, py: 1, cy: 1 }, "fv"), 1628.894627);
+ok("n doubling @7.2%", FINCALC.tvm({ n: 0, iy: 7.2, pv: -1, pmt: 0, fv: 2, py: 1, cy: 1 }, "n"), 9.9696, 1e-4);
+ok("iy from fv", FINCALC.tvm({ n: 10, iy: 0, pv: -1000, pmt: 0, fv: 1628.894627, py: 1, cy: 1 }, "iy"), 5, 1e-6);
+ok("annuity due pv", FINCALC.tvm({ n: 5, iy: 8, pv: 0, pmt: -100, fv: 0, py: 1, cy: 1, bgn: true }, "pv"), 431.2127, 1e-4);
+const a = FINCALC.expand(-1000, [{ amt: 300, count: 4 }]);
+ok("npv 10%", FINCALC.npv(10, a), -49.0397, 1e-4); ok("irr", FINCALC.irr(a), 7.7138, 1e-3);
+ok("bond par", FINCALC.bondPrice(6, 6, 10, 2), 100, 1e-9); ok("bond ytm", FINCALC.bondYield(5, 95, 10, 2), 5.7, 0.2);
+ok("sl dep y1", FINCALC.deprec("sl", 10000, 1000, 5)[0].dep, 1800); ok("syd y1", FINCALC.deprec("syd", 10000, 1000, 5)[0].dep, 3000);
+ok("amort end", FINCALC.amort(1000, 12, 12, 12, 88.8488, false)[11].balance, 0, 1e-2);
+ok("breakeven", FINCALC.breakeven(50000, 25, 15), 5000); ok("eff", FINCALC.effFromNom(12, 12), 12.6825, 1e-4);
+ok("days", FINCALC.days("2026-01-01", "2026-12-31").actual, 364);
+console.log(bad ? bad + " FAILED" : "all passed"); process.exit(bad ? 1 : 0);

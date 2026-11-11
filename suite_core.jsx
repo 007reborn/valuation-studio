@@ -10,6 +10,7 @@ const SUITE_SPACES = [
   ["wc", "Working capital", "Cash-cycle optimiser"],
   ["fpa", "FP&A variance", "Budget vs actual · peer bridges"],
   ["research", "Reports & AI", "Annual reports · AI analysis"],
+  ["calc", "Financial calculator", "TVM · NPV · IRR · bonds · loans"],
 ];
 const SUITE_TITLES = {
   ratios: ["Ratio analysis", "Profitability, returns, efficiency, liquidity and leverage for the companies you pick, with DuPont analysis, common-size statements, growth and valuation."],
@@ -497,6 +498,7 @@ function AnalysisSuite({ space, setSpace, flash, addLog, aiAvail, sampleRef, aiM
   if (space === "fpa") return <FpaModule {...common} />;
   if (space === "find") return <FindModule {...common} />;
   if (space === "research") return <ResearchModule {...common} />;
+  if (space === "calc") return <CalcModule />;
   return <>
     {space === "ratios" && <RatioModule {...common} />}
     {space === "credit" && <CreditModule {...common} />}

@@ -17839,6 +17839,321 @@ function bottomUpBeta(focus, ids) {
   };
 }
 
+/* ═══════════════ FINANCIAL CALCULATOR — engine (pure functions, no UI) ═══════════════ */
+const FINCALC = (() => {
+  const isNum = x => typeof x === "number" && isFinite(x);
+  /* effective rate per payment period from a nominal annual percent, P/Y payments and C/Y compoundings a year */
+  const ratePer = (iy, py, cy) => Math.pow(1 + iy / 100 / cy, cy / py) - 1;
+  const annuity = (i, n, b) => i === 0 ? n : (1 + i * b) * (Math.pow(1 + i, n) - 1) / i;
+  /* PV*(1+i)^N + PMT*annuity + FV = 0 */
+  function tvm(o, solve) {
+    const py = o.py || 1,
+      cy = o.cy || py,
+      b = o.bgn ? 1 : 0;
+    const f = v => {
+      const N = solve === "n" ? v : o.n,
+        I = solve === "iy" ? v : o.iy,
+        PV = solve === "pv" ? v : o.pv,
+        PMT = solve === "pmt" ? v : o.pmt,
+        FV = solve === "fv" ? v : o.fv;
+      const i = ratePer(I, py, cy);
+      return PV * Math.pow(1 + i, N) + PMT * annuity(i, N, b) + FV;
+    };
+    const i = ratePer(o.iy, py, cy),
+      g = Math.pow(1 + i, o.n),
+      a = annuity(i, o.n, b);
+    switch (solve) {
+      case "fv":
+        return -(o.pv * g + o.pmt * a);
+      case "pv":
+        return -(o.fv + o.pmt * a) / g;
+      case "pmt":
+        return a === 0 ? NaN : -(o.pv * g + o.fv) / a;
+      case "n":
+        {
+          if (i === 0) return o.pmt === 0 ? NaN : -(o.pv + o.fv) / o.pmt;
+          const k = o.pmt * (1 + i * b) / i,
+            num = k - o.fv,
+            den = k + o.pv;
+          if (num / den <= 0) return NaN;
+          return Math.log(num / den) / Math.log(1 + i);
+        }
+      case "iy":
+        {
+          let lo = -99,
+            hi = 1000,
+            flo = f(lo),
+            fhi = f(hi);
+          if (!isNum(flo) || !isNum(fhi) || flo * fhi > 0) {
+            // scan for a sign change
+            let prev = null;
+            for (let x = -50; x <= 500; x += 0.5) {
+              const y = f(x);
+              if (isNum(y) && prev && prev.y * y <= 0) {
+                lo = prev.x;
+                hi = x;
+                flo = prev.y;
+                fhi = y;
+                break;
+              }
+              prev = {
+                x,
+                y
+              };
+            }
+            if (!(flo * fhi <= 0)) return NaN;
+          }
+          for (let k = 0; k < 200; k++) {
+            const m = (lo + hi) / 2,
+              fm = f(m);
+            if (flo * fm <= 0) {
+              hi = m;
+              fhi = fm;
+            } else {
+              lo = m;
+              flo = fm;
+            }
+          }
+          return (lo + hi) / 2;
+        }
+    }
+    return NaN;
+  }
+  /* cash flows: flows = [{amt, count}] after CF0 */
+  const expand = (cf0, flows) => {
+    const a = [cf0];
+    for (const f of flows) for (let k = 0; k < Math.max(1, Math.round(f.count || 1)); k++) a.push(f.amt);
+    return a;
+  };
+  const npv = (r, a) => a.reduce((s, c, t) => s + c / Math.pow(1 + r / 100, t), 0);
+  function irr(a) {
+    const f = r => npv(r, a);
+    let lo = -99.9,
+      hi = 1000,
+      flo = f(lo),
+      fhi = f(hi);
+    if (!(flo * fhi <= 0)) {
+      let prev = null,
+        found = false;
+      for (let x = -90; x <= 1000; x += 1) {
+        const y = f(x);
+        if (prev && prev.y * y <= 0) {
+          lo = prev.x;
+          hi = x;
+          flo = prev.y;
+          fhi = y;
+          found = true;
+          break;
+        }
+        prev = {
+          x,
+          y
+        };
+      }
+      if (!found) return NaN;
+    }
+    for (let k = 0; k < 200; k++) {
+      const m = (lo + hi) / 2,
+        fm = f(m);
+      if (flo * fm <= 0) {
+        hi = m;
+        fhi = fm;
+      } else {
+        lo = m;
+        flo = fm;
+      }
+    }
+    return (lo + hi) / 2;
+  }
+  const nfv = (r, a) => npv(r, a) * Math.pow(1 + r / 100, a.length - 1);
+  function mirr(a, fin, rein) {
+    const n = a.length - 1;
+    let pos = 0,
+      neg = 0;
+    a.forEach((c, t) => {
+      if (c > 0) pos += c * Math.pow(1 + rein / 100, n - t);else neg += c / Math.pow(1 + fin / 100, t);
+    });
+    return neg === 0 || pos === 0 ? NaN : (Math.pow(pos / -neg, 1 / n) - 1) * 100;
+  }
+  function payback(a, r) {
+    let cum = 0,
+      cumD = 0,
+      pb = NaN,
+      dpb = NaN;
+    for (let t = 0; t < a.length; t++) {
+      const pc = cum,
+        pd = cumD;
+      cum += a[t];
+      cumD += a[t] / (r == null ? 1 : Math.pow(1 + r / 100, t));
+      if (isNaN(pb) && t > 0 && pc < 0 && cum >= 0) pb = t - 1 + -pc / a[t];
+      if (isNaN(dpb) && r != null && t > 0 && pd < 0 && cumD >= 0) dpb = t - 1 + -pd / (a[t] / Math.pow(1 + r / 100, t));
+    }
+    return {
+      pb,
+      dpb
+    };
+  }
+  /* amortisation table from a loan: pv, annual rate, payments per year, number of payments, pmt (positive repayment) */
+  function amort(pv, iy, py, n, pmt, bgn) {
+    const i = iy / 100 / py,
+      rows = [];
+    let bal = pv;
+    const b = bgn ? 1 : 0;
+    for (let k = 1; k <= n; k++) {
+      const int = b && k === 1 ? 0 : bal * i;
+      const pr = pmt - int;
+      bal -= pr;
+      rows.push({
+        k,
+        pmt,
+        interest: int,
+        principal: pr,
+        balance: Math.abs(bal) < 1e-6 ? 0 : bal
+      });
+    }
+    return rows;
+  }
+  /* bond: face 100 basis, coupon % a year, freq a year, years to maturity (multiple of 1/freq), yield % a year */
+  function bondPrice(cpn, y, years, freq, red) {
+    const n = Math.round(years * freq),
+      c = cpn / freq,
+      r = y / 100 / freq;
+    let p = 0;
+    for (let k = 1; k <= n; k++) p += c / Math.pow(1 + r, k);
+    return p + (red == null ? 100 : red) / Math.pow(1 + r, n);
+  }
+  function bondYield(cpn, price, years, freq, red) {
+    let lo = -0.9,
+      hi = 5;
+    const f = y => bondPrice(cpn, y * 100, years, freq, red) - price;
+    let flo = f(lo);
+    for (let k = 0; k < 200; k++) {
+      const m = (lo + hi) / 2,
+        fm = f(m);
+      if (flo * fm <= 0) hi = m;else {
+        lo = m;
+        flo = fm;
+      }
+    }
+    return (lo + hi) / 2 * 100;
+  }
+  function bondDuration(cpn, y, years, freq, red) {
+    const n = Math.round(years * freq),
+      c = cpn / freq,
+      r = y / 100 / freq,
+      R = red == null ? 100 : red;
+    let pv = 0,
+      w = 0;
+    for (let k = 1; k <= n; k++) {
+      const cf = c + (k === n ? R : 0),
+        d = cf / Math.pow(1 + r, k);
+      pv += d;
+      w += d * k / freq;
+    }
+    return {
+      price: pv,
+      macaulay: w / pv,
+      modified: w / pv / (1 + r)
+    };
+  }
+  /* depreciation tables */
+  function deprec(method, cost, salvage, life, dbRate) {
+    const rows = [];
+    let bk = cost;
+    const base = cost - salvage;
+    for (let y = 1; y <= life; y++) {
+      let d;
+      if (method === "sl") d = base / life;else if (method === "syd") d = base * (life - y + 1) / (life * (life + 1) / 2);else {
+        const rate = (dbRate || 200) / 100 / life;
+        d = Math.min(bk * rate, Math.max(0, bk - salvage));
+      }
+      bk -= d;
+      rows.push({
+        y,
+        dep: d,
+        remaining: bk,
+        accumulated: cost - bk
+      });
+    }
+    return rows;
+  }
+  /* break-even */
+  const breakeven = (fixed, price, vc, target) => price - vc <= 0 ? NaN : (fixed + (target || 0)) / (price - vc);
+  /* nominal <-> effective */
+  const effFromNom = (nom, m) => (Math.pow(1 + nom / 100 / m, m) - 1) * 100;
+  const nomFromEff = (eff, m) => m * (Math.pow(1 + eff / 100, 1 / m) - 1) * 100;
+  /* statistics: one- and two-variable */
+  function stats(xs, ys) {
+    const n = xs.length;
+    if (!n) return null;
+    const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
+    const mx = mean(xs),
+      sx = Math.sqrt(xs.reduce((s, v) => s + (v - mx) ** 2, 0) / Math.max(1, n - 1)),
+      sxp = Math.sqrt(xs.reduce((s, v) => s + (v - mx) ** 2, 0) / n);
+    const o = {
+      n,
+      mean: mx,
+      sd: sx,
+      sdPop: sxp,
+      sum: xs.reduce((s, v) => s + v, 0),
+      min: Math.min(...xs),
+      max: Math.max(...xs)
+    };
+    if (ys && ys.length === n && n > 1) {
+      const my = mean(ys);
+      let sxy = 0,
+        sxx = 0,
+        syy = 0;
+      for (let k = 0; k < n; k++) {
+        sxy += (xs[k] - mx) * (ys[k] - my);
+        sxx += (xs[k] - mx) ** 2;
+        syy += (ys[k] - my) ** 2;
+      }
+      o.meanY = my;
+      o.b = sxx ? sxy / sxx : NaN;
+      o.a = my - o.b * mx;
+      o.r = sxx && syy ? sxy / Math.sqrt(sxx * syy) : NaN;
+    }
+    return o;
+  }
+  /* dates: actual days and 30/360 (US) */
+  function days(d1, d2) {
+    const a = Date.UTC(...d1.split("-").map((v, k) => k === 1 ? v - 1 : +v)),
+      b = Date.UTC(...d2.split("-").map((v, k) => k === 1 ? v - 1 : +v));
+    const [y1, m1, dd1] = d1.split("-").map(Number),
+      [y2, m2, dd2] = d2.split("-").map(Number);
+    let D1 = dd1,
+      D2 = dd2;
+    if (D1 === 31) D1 = 30;
+    if (D2 === 31 && D1 === 30) D2 = 30;
+    return {
+      actual: Math.round((b - a) / 864e5),
+      d360: (y2 - y1) * 360 + (m2 - m1) * 30 + (D2 - D1)
+    };
+  }
+  return {
+    ratePer,
+    tvm,
+    expand,
+    npv,
+    irr,
+    nfv,
+    mirr,
+    payback,
+    amort,
+    bondPrice,
+    bondYield,
+    bondDuration,
+    deprec,
+    breakeven,
+    effFromNom,
+    nomFromEff,
+    stats,
+    days
+  };
+})();
+if (typeof module !== "undefined" && module.exports) module.exports = FINCALC;
+
 /* ═══════════════════════════════════════════════════════════════════════
    LIVE COMPANIES — data layer.
    Any listed company, fetched on demand through the page's `mcp` capability.
@@ -21178,7 +21493,7 @@ try {
    ANALYSIS SUITE — shared interface: selection store, industry picker,
    charts, Excel export. Used by all five workspaces.
    ═══════════════════════════════════════════════════════════════════════ */
-const SUITE_SPACES = [["find", "Find companies", LV_PUBLIC ? "Every company in this edition" : "Any listed company · by industry"], ["dcf", "DCF valuation", "Value any company"], ["ratios", "Ratio analysis", "Benchmark up to five peers"], ["credit", "Credit risk", "Scorecard, Altman, Beneish"], ["wc", "Working capital", "Cash-cycle optimiser"], ["fpa", "FP&A variance", "Budget vs actual · peer bridges"], ["research", "Reports & AI", "Annual reports · AI analysis"]];
+const SUITE_SPACES = [["find", "Find companies", LV_PUBLIC ? "Every company in this edition" : "Any listed company · by industry"], ["dcf", "DCF valuation", "Value any company"], ["ratios", "Ratio analysis", "Benchmark up to five peers"], ["credit", "Credit risk", "Scorecard, Altman, Beneish"], ["wc", "Working capital", "Cash-cycle optimiser"], ["fpa", "FP&A variance", "Budget vs actual · peer bridges"], ["research", "Reports & AI", "Annual reports · AI analysis"], ["calc", "Financial calculator", "TVM · NPV · IRR · bonds · loans"]];
 const SUITE_TITLES = {
   ratios: ["Ratio analysis", "Profitability, returns, efficiency, liquidity and leverage for the companies you pick, with DuPont analysis, common-size statements, growth and valuation."],
   credit: ["Credit risk", "How safe each company is as a borrower or trading counterparty: a weighted scorecard, stress test, debt headroom, Altman, Piotroski, Beneish and Zmijewski."],
@@ -22580,6 +22895,7 @@ function AnalysisSuite({
   if (space === "fpa") return /*#__PURE__*/React.createElement(FpaModule, common);
   if (space === "find") return /*#__PURE__*/React.createElement(FindModule, common);
   if (space === "research") return /*#__PURE__*/React.createElement(ResearchModule, common);
+  if (space === "calc") return /*#__PURE__*/React.createElement(CalcModule, null);
   return /*#__PURE__*/React.createElement(React.Fragment, null, space === "ratios" && /*#__PURE__*/React.createElement(RatioModule, common), space === "credit" && /*#__PURE__*/React.createElement(CreditModule, common), space === "wc" && /*#__PURE__*/React.createElement(WcModule, common), /*#__PURE__*/React.createElement(SuiteSources, null));
 }
 
@@ -32774,6 +33090,794 @@ function AiDock({
     }
   }, "New chat")))));
 }
+
+/* ═══════════════ FINANCIAL CALCULATOR — workspace ═══════════════ */
+const fnF = (v, d = 2) => v == null || !isFinite(v) ? "—" : (Math.abs(v) < 1e-9 ? 0 : v).toLocaleString("en-IN", {
+  minimumFractionDigits: d,
+  maximumFractionDigits: d
+});
+const fnN = (s, dflt = 0) => {
+  const x = parseFloat(String(s).replace(/,/g, ""));
+  return isFinite(x) ? x : dflt;
+};
+function FcGrid({
+  children,
+  min = 150
+}) {
+  return /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "grid",
+      gridTemplateColumns: `repeat(auto-fit,minmax(min(100%,${min}px),1fr))`,
+      gap: 12
+    }
+  }, children);
+}
+function FcOut({
+  label,
+  value,
+  sub,
+  strong
+}) {
+  const T = useT();
+  return /*#__PURE__*/React.createElement("div", {
+    style: {
+      background: strong ? T.primaryTint : T.surfaceSunk,
+      borderRadius: 12,
+      padding: "12px 14px"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 11,
+      color: strong ? T.primaryDark : T.textMute,
+      fontWeight: 600
+    }
+  }, label), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 20,
+      fontFamily: MONO,
+      fontWeight: 600,
+      color: strong ? T.primaryDark : T.text,
+      marginTop: 4
+    }
+  }, value), sub && /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 11.5,
+      color: T.textSec,
+      marginTop: 3
+    }
+  }, sub));
+}
+function FcTvm() {
+  const T = useT();
+  const [v, setV] = useState({
+    n: "10",
+    iy: "8",
+    pv: "-1000",
+    pmt: "0",
+    fv: "",
+    py: "1",
+    cy: "1"
+  });
+  const [bgn, setBgn] = useState(false),
+    [msg, setMsg] = useState("Enter four values, then press Solve on the fifth.");
+  const set = (k, x) => setV(o => ({
+    ...o,
+    [k]: x
+  }));
+  const solve = k => {
+    const o = {
+      n: fnN(v.n),
+      iy: fnN(v.iy),
+      pv: fnN(v.pv),
+      pmt: fnN(v.pmt),
+      fv: fnN(v.fv),
+      py: Math.max(1, fnN(v.py, 1)),
+      cy: Math.max(1, fnN(v.cy, 1)),
+      bgn
+    };
+    const r = FINCALC.tvm(o, k);
+    if (!isFinite(r)) {
+      setMsg("No solution for these inputs. Check the signs: money paid out is negative, money received is positive.");
+      return;
+    }
+    set(k, String(Math.round(r * 1e6) / 1e6));
+    setMsg(`Solved ${k === "iy" ? "I/Y" : k.toUpperCase()}.`);
+  };
+  const rows = [["n", "N · number of periods"], ["iy", "I/Y · annual rate %"], ["pv", "PV · present value"], ["pmt", "PMT · payment each period"], ["fv", "FV · future value"]];
+  return /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement(Title, {
+    sub: "The five time-value variables. Cash paid out is negative, cash received is positive. P/Y is payments a year; C/Y is compoundings a year."
+  }, "Time value of money"), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "grid",
+      gap: 10,
+      maxWidth: 520
+    }
+  }, rows.map(([k, l]) => /*#__PURE__*/React.createElement("div", {
+    key: k,
+    style: {
+      display: "grid",
+      gridTemplateColumns: "1fr 150px auto",
+      gap: 10,
+      alignItems: "center"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 12.5,
+      color: T.textSec
+    }
+  }, l), /*#__PURE__*/React.createElement(NI, {
+    v: v[k],
+    onChange: x => set(k, x)
+  }), /*#__PURE__*/React.createElement(Btn, {
+    size: "sm",
+    variant: "tonal",
+    onClick: () => solve(k)
+  }, "Solve"))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "grid",
+      gridTemplateColumns: "1fr 150px 150px",
+      gap: 10,
+      alignItems: "center"
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 12.5,
+      color: T.textSec
+    }
+  }, "P/Y \xB7 C/Y"), /*#__PURE__*/React.createElement(NI, {
+    v: v.py,
+    onChange: x => {
+      set("py", x);
+      set("cy", x);
+    }
+  }), /*#__PURE__*/React.createElement(NI, {
+    v: v.cy,
+    onChange: x => set("cy", x)
+  })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(Segment, {
+    options: [[false, "End of period"], [true, "Start of period"]],
+    value: bgn,
+    onChange: setBgn
+  }))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 12.5,
+      color: T.textSec,
+      marginTop: 14
+    }
+  }, msg));
+}
+function FcCash() {
+  const T = useT();
+  const [cf0, setCf0] = useState("-100000");
+  const [fl, setFl] = useState([{
+    a: "30000",
+    c: "5"
+  }]);
+  const [rate, setRate] = useState("10"),
+    [fin, setFin] = useState("8"),
+    [rein, setRein] = useState("10");
+  const flows = fl.map(f => ({
+    amt: fnN(f.a),
+    count: Math.max(1, Math.round(fnN(f.c, 1)))
+  }));
+  const a = FINCALC.expand(fnN(cf0), flows),
+    r = fnN(rate);
+  const irr = FINCALC.irr(a),
+    pb = FINCALC.payback(a, r);
+  const upd = (i, k, x) => setFl(l => l.map((f, j) => j === i ? {
+    ...f,
+    [k]: x
+  } : f));
+  return /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement(Title, {
+    sub: "An initial outlay, then groups of cash flows. Gives net present value, internal rate of return, modified IRR and payback."
+  }, "Cash flows: NPV, IRR and payback"), /*#__PURE__*/React.createElement(FcGrid, {
+    min: 170
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "Initial cash flow (CF0)"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: cf0,
+    onChange: setCf0
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Discount rate % (I)"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: rate,
+    onChange: setRate
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "MIRR finance rate %"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: fin,
+    onChange: setFin
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "MIRR reinvestment rate %"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: rein,
+    onChange: setRein
+  }))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 16,
+      display: "grid",
+      gap: 8,
+      maxWidth: 420
+    }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: {
+      display: "grid",
+      gridTemplateColumns: "1fr 90px auto",
+      gap: 10,
+      fontSize: 11,
+      fontWeight: 600,
+      color: T.textMute
+    }
+  }, /*#__PURE__*/React.createElement("span", null, "Cash flow"), /*#__PURE__*/React.createElement("span", null, "Times"), /*#__PURE__*/React.createElement("span", null)), fl.map((f, i) => /*#__PURE__*/React.createElement("div", {
+    key: i,
+    style: {
+      display: "grid",
+      gridTemplateColumns: "1fr 90px auto",
+      gap: 10,
+      alignItems: "center"
+    }
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: f.a,
+    onChange: x => upd(i, "a", x)
+  }), /*#__PURE__*/React.createElement(NI, {
+    v: f.c,
+    onChange: x => upd(i, "c", x)
+  }), /*#__PURE__*/React.createElement(Btn, {
+    size: "sm",
+    variant: "ghost",
+    onClick: () => setFl(l => l.length > 1 ? l.filter((_, j) => j !== i) : l)
+  }, "Remove"))), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(Btn, {
+    size: "sm",
+    variant: "outline",
+    onClick: () => setFl(l => [...l, {
+      a: "0",
+      c: "1"
+    }])
+  }, "Add cash flow"))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 18
+    }
+  }, /*#__PURE__*/React.createElement(FcGrid, {
+    min: 170
+  }, /*#__PURE__*/React.createElement(FcOut, {
+    strong: true,
+    label: "NPV",
+    value: fnF(FINCALC.npv(r, a)),
+    sub: `at ${fnF(r)}% over ${a.length - 1} periods`
+  }), /*#__PURE__*/React.createElement(FcOut, {
+    label: "IRR",
+    value: isFinite(irr) ? fnF(irr) + "%" : "—",
+    sub: isFinite(irr) ? irr > r ? "above the discount rate: accept" : "below the discount rate: reject" : "needs a sign change in the flows"
+  }), /*#__PURE__*/React.createElement(FcOut, {
+    label: "Modified IRR",
+    value: isFinite(FINCALC.mirr(a, fnN(fin), fnN(rein))) ? fnF(FINCALC.mirr(a, fnN(fin), fnN(rein))) + "%" : "—"
+  }), /*#__PURE__*/React.createElement(FcOut, {
+    label: "NFV",
+    value: fnF(FINCALC.nfv(r, a))
+  }), /*#__PURE__*/React.createElement(FcOut, {
+    label: "Payback",
+    value: isFinite(pb.pb) ? fnF(pb.pb) + " periods" : "not recovered"
+  }), /*#__PURE__*/React.createElement(FcOut, {
+    label: "Discounted payback",
+    value: isFinite(pb.dpb) ? fnF(pb.dpb) + " periods" : "not recovered"
+  }))));
+}
+function FcAmort() {
+  const T = useT();
+  const [v, setV] = useState({
+    pv: "5000000",
+    iy: "9",
+    yrs: "20",
+    py: "12"
+  });
+  const [from, setFrom] = useState("1"),
+    [to, setTo] = useState("12");
+  const set = (k, x) => setV(o => ({
+    ...o,
+    [k]: x
+  }));
+  const py = Math.max(1, fnN(v.py, 12)),
+    n = Math.round(fnN(v.yrs) * py),
+    pv = fnN(v.pv);
+  const pmt = n > 0 ? -FINCALC.tvm({
+    n,
+    iy: fnN(v.iy),
+    pv,
+    pmt: 0,
+    fv: 0,
+    py,
+    cy: py
+  }, "pmt") : NaN;
+  const rows = isFinite(pmt) ? FINCALC.amort(pv, fnN(v.iy), py, n, pmt, false) : [];
+  const f = Math.max(1, fnN(from, 1)),
+    t = Math.min(n, Math.max(f, fnN(to, 12))),
+    seg = rows.slice(f - 1, t);
+  const sum = k => seg.reduce((s, r) => s + r[k], 0);
+  return /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement(Title, {
+    sub: "A loan repaid in equal instalments: the instalment, the interest and principal inside it, and the balance left after any period."
+  }, "Loan schedule"), /*#__PURE__*/React.createElement(FcGrid, {
+    min: 150
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "Loan amount"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: v.pv,
+    onChange: x => set("pv", x)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Annual rate %"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: v.iy,
+    onChange: x => set("iy", x)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Years"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: v.yrs,
+    onChange: x => set("yrs", x)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Payments a year"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: v.py,
+    onChange: x => set("py", x)
+  }))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 16
+    }
+  }, /*#__PURE__*/React.createElement(FcGrid, {
+    min: 170
+  }, /*#__PURE__*/React.createElement(FcOut, {
+    strong: true,
+    label: "Instalment",
+    value: fnF(pmt),
+    sub: `${n} payments`
+  }), /*#__PURE__*/React.createElement(FcOut, {
+    label: "Total interest",
+    value: fnF(rows.reduce((s, r) => s + r.interest, 0))
+  }), /*#__PURE__*/React.createElement(FcOut, {
+    label: "Total paid",
+    value: fnF(pmt * n)
+  }))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 16,
+      display: "flex",
+      gap: 10,
+      alignItems: "end",
+      flexWrap: "wrap"
+    }
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "From payment"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: from,
+    onChange: setFrom,
+    width: 90
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "To payment"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: to,
+    onChange: setTo,
+    width: 90
+  })), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 12.5,
+      color: T.textSec,
+      paddingBottom: 10
+    }
+  }, "Principal ", fnF(sum("principal")), " \xB7 interest ", fnF(sum("interest")), " \xB7 balance after ", fnF(seg.length ? seg[seg.length - 1].balance : NaN))), /*#__PURE__*/React.createElement(Scroll, {
+    min: 480
+  }, /*#__PURE__*/React.createElement("table", {
+    style: {
+      width: "100%",
+      borderCollapse: "collapse",
+      marginTop: 12
+    }
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, ["#", "Payment", "Interest", "Principal", "Balance"].map(h => /*#__PURE__*/React.createElement("th", {
+    key: h,
+    style: thS(T)
+  }, h)))), /*#__PURE__*/React.createElement("tbody", null, seg.slice(0, 60).map(r => /*#__PURE__*/React.createElement("tr", {
+    key: r.k
+  }, /*#__PURE__*/React.createElement("td", {
+    style: tdS(T)
+  }, r.k), /*#__PURE__*/React.createElement("td", {
+    style: tdS(T)
+  }, fnF(r.pmt)), /*#__PURE__*/React.createElement("td", {
+    style: tdS(T)
+  }, fnF(r.interest)), /*#__PURE__*/React.createElement("td", {
+    style: tdS(T)
+  }, fnF(r.principal)), /*#__PURE__*/React.createElement("td", {
+    style: tdS(T)
+  }, fnF(r.balance))))))));
+}
+function FcBond() {
+  const [v, setV] = useState({
+    cpn: "7.5",
+    yld: "7",
+    yrs: "10",
+    fq: "2",
+    red: "100",
+    price: ""
+  });
+  const set = (k, x) => setV(o => ({
+    ...o,
+    [k]: x
+  }));
+  const cpn = fnN(v.cpn),
+    yrs = fnN(v.yrs),
+    fq = Math.max(1, fnN(v.fq, 2)),
+    red = fnN(v.red, 100);
+  const d = FINCALC.bondDuration(cpn, fnN(v.yld), yrs, fq, red);
+  const y2 = v.price !== "" ? FINCALC.bondYield(cpn, fnN(v.price), yrs, fq, red) : NaN;
+  return /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement(Title, {
+    sub: "Price from yield, yield from price, and how sensitive the price is to rates. Prices are per 100 of face value."
+  }, "Bonds"), /*#__PURE__*/React.createElement(FcGrid, {
+    min: 150
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "Coupon % a year"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: v.cpn,
+    onChange: x => set("cpn", x)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Yield to maturity %"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: v.yld,
+    onChange: x => set("yld", x)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Years to maturity"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: v.yrs,
+    onChange: x => set("yrs", x)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Coupons a year"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: v.fq,
+    onChange: x => set("fq", x)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Redemption value"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: v.red,
+    onChange: x => set("red", x)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Or enter a price to find the yield"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: v.price,
+    onChange: x => set("price", x),
+    placeholder: "e.g. 96.5"
+  }))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 16
+    }
+  }, /*#__PURE__*/React.createElement(FcGrid, {
+    min: 170
+  }, /*#__PURE__*/React.createElement(FcOut, {
+    strong: true,
+    label: "Price per 100",
+    value: fnF(d.price, 4)
+  }), /*#__PURE__*/React.createElement(FcOut, {
+    label: "Macaulay duration",
+    value: fnF(d.macaulay, 3) + " yrs"
+  }), /*#__PURE__*/React.createElement(FcOut, {
+    label: "Modified duration",
+    value: fnF(d.modified, 3),
+    sub: `price moves about ${fnF(d.modified, 2)}% per 1 point of yield`
+  }), isFinite(y2) && /*#__PURE__*/React.createElement(FcOut, {
+    strong: true,
+    label: "Yield at that price",
+    value: fnF(y2, 3) + "%"
+  }))));
+}
+function FcDep() {
+  const T = useT();
+  const [v, setV] = useState({
+      cost: "1000000",
+      salv: "100000",
+      life: "5",
+      db: "200"
+    }),
+    [m, setM] = useState("sl");
+  const set = (k, x) => setV(o => ({
+    ...o,
+    [k]: x
+  }));
+  const rows = FINCALC.deprec(m, fnN(v.cost), fnN(v.salv), Math.max(1, Math.round(fnN(v.life, 5))), fnN(v.db, 200));
+  return /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement(Title, {
+    sub: "Spread an asset's cost over its life by straight line, sum-of-the-years' digits or declining balance."
+  }, "Depreciation"), /*#__PURE__*/React.createElement(FcGrid, {
+    min: 150
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "Cost"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: v.cost,
+    onChange: x => set("cost", x)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Salvage value"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: v.salv,
+    onChange: x => set("salv", x)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Life (years)"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: v.life,
+    onChange: x => set("life", x)
+  })), m === "db" && /*#__PURE__*/React.createElement(Field, {
+    label: "Declining balance %"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: v.db,
+    onChange: x => set("db", x)
+  }))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 14
+    }
+  }, /*#__PURE__*/React.createElement(Segment, {
+    options: [["sl", "Straight line"], ["syd", "Sum-of-years"], ["db", "Declining balance"]],
+    value: m,
+    onChange: setM
+  })), /*#__PURE__*/React.createElement(Scroll, {
+    min: 420
+  }, /*#__PURE__*/React.createElement("table", {
+    style: {
+      width: "100%",
+      borderCollapse: "collapse",
+      marginTop: 12
+    }
+  }, /*#__PURE__*/React.createElement("thead", null, /*#__PURE__*/React.createElement("tr", null, ["Year", "Depreciation", "Accumulated", "Book value"].map(h => /*#__PURE__*/React.createElement("th", {
+    key: h,
+    style: thS(T)
+  }, h)))), /*#__PURE__*/React.createElement("tbody", null, rows.map(r => /*#__PURE__*/React.createElement("tr", {
+    key: r.y
+  }, /*#__PURE__*/React.createElement("td", {
+    style: tdS(T)
+  }, r.y), /*#__PURE__*/React.createElement("td", {
+    style: tdS(T)
+  }, fnF(r.dep)), /*#__PURE__*/React.createElement("td", {
+    style: tdS(T)
+  }, fnF(r.accumulated)), /*#__PURE__*/React.createElement("td", {
+    style: tdS(T)
+  }, fnF(r.remaining))))))));
+}
+function FcBiz() {
+  const [b, setB] = useState({
+    fixed: "500000",
+    price: "250",
+    vc: "150",
+    target: "0"
+  });
+  const [r, setR] = useState({
+      nom: "12",
+      m: "12",
+      eff: ""
+    }),
+    [p, setP] = useState({
+      old: "100",
+      nw: "125"
+    });
+  const [d, setD] = useState({
+    a: "2026-04-01",
+    b: "2026-11-11"
+  });
+  const sb = (k, x) => setB(o => ({
+      ...o,
+      [k]: x
+    })),
+    sr = (k, x) => setR(o => ({
+      ...o,
+      [k]: x
+    })),
+    sp = (k, x) => setP(o => ({
+      ...o,
+      [k]: x
+    })),
+    sd = (k, x) => setD(o => ({
+      ...o,
+      [k]: x
+    }));
+  const be = FINCALC.breakeven(fnN(b.fixed), fnN(b.price), fnN(b.vc), fnN(b.target));
+  const dd = /^\d{4}-\d{2}-\d{2}$/.test(d.a) && /^\d{4}-\d{2}-\d{2}$/.test(d.b) ? FINCALC.days(d.a, d.b) : null;
+  const o = fnN(p.old),
+    n = fnN(p.nw);
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement(Title, {
+    sub: "Units to sell so that contribution covers fixed costs plus any profit you want."
+  }, "Break-even"), /*#__PURE__*/React.createElement(FcGrid, {
+    min: 150
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "Fixed costs"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: b.fixed,
+    onChange: x => sb("fixed", x)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Price per unit"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: b.price,
+    onChange: x => sb("price", x)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Variable cost per unit"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: b.vc,
+    onChange: x => sb("vc", x)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Target profit"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: b.target,
+    onChange: x => sb("target", x)
+  }))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 14
+    }
+  }, /*#__PURE__*/React.createElement(FcGrid, {
+    min: 170
+  }, /*#__PURE__*/React.createElement(FcOut, {
+    strong: true,
+    label: "Units needed",
+    value: isFinite(be) ? fnF(Math.ceil(be), 0) : "—"
+  }), /*#__PURE__*/React.createElement(FcOut, {
+    label: "Contribution margin",
+    value: fnF(fnN(b.price) - fnN(b.vc)),
+    sub: fnN(b.price) ? fnF((fnN(b.price) - fnN(b.vc)) / fnN(b.price) * 100) + "% of price" : ""
+  }), /*#__PURE__*/React.createElement(FcOut, {
+    label: "Revenue at break-even",
+    value: isFinite(be) ? fnF(be * fnN(b.price), 0) : "—"
+  })))), /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement(Title, {
+    sub: "Nominal and effective annual rates, and percentage change."
+  }, "Rates and percentages"), /*#__PURE__*/React.createElement(FcGrid, {
+    min: 150
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "Nominal rate %"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: r.nom,
+    onChange: x => sr("nom", x)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Compoundings a year"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: r.m,
+    onChange: x => sr("m", x)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "Old value"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: p.old,
+    onChange: x => sp("old", x)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "New value"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: p.nw,
+    onChange: x => sp("nw", x)
+  }))), /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 14
+    }
+  }, /*#__PURE__*/React.createElement(FcGrid, {
+    min: 170
+  }, /*#__PURE__*/React.createElement(FcOut, {
+    label: "Effective annual rate",
+    value: fnF(FINCALC.effFromNom(fnN(r.nom), Math.max(1, fnN(r.m, 1))), 4) + "%"
+  }), /*#__PURE__*/React.createElement(FcOut, {
+    label: "Percent change",
+    value: o ? fnF((n - o) / Math.abs(o) * 100) + "%" : "—"
+  }), /*#__PURE__*/React.createElement(FcOut, {
+    label: "Absolute change",
+    value: fnF(n - o)
+  })))), /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement(Title, {
+    sub: "Days between two dates (YYYY-MM-DD): actual calendar days and the 30/360 count bonds use."
+  }, "Dates"), /*#__PURE__*/React.createElement(FcGrid, {
+    min: 170
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "From"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: d.a,
+    onChange: x => sd("a", x)
+  })), /*#__PURE__*/React.createElement(Field, {
+    label: "To"
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: d.b,
+    onChange: x => sd("b", x)
+  })), /*#__PURE__*/React.createElement(FcOut, {
+    label: "Actual days",
+    value: dd ? fnF(dd.actual, 0) : "—"
+  }), /*#__PURE__*/React.createElement(FcOut, {
+    label: "30/360 days",
+    value: dd ? fnF(dd.d360, 0) : "—"
+  }))));
+}
+function FcStats() {
+  const [txt, setTxt] = useState("1, 2\n2, 4.1\n3, 5.9\n4, 8.2\n5, 9.8");
+  const pts = txt.split(/\n/).map(l => l.split(/[,\s;]+/).filter(Boolean).map(Number)).filter(r => r.length && r.every(isFinite));
+  const two = pts.length && pts.every(r => r.length >= 2),
+    xs = pts.map(r => r[0]),
+    ys = two ? pts.map(r => r[1]) : null,
+    s = FINCALC.stats(xs, ys);
+  const [px, setPx] = useState("6");
+  return /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement(Title, {
+    sub: "One value a line for averages and spread, or two values a line (x, y) for a straight-line fit and correlation."
+  }, "Statistics and regression"), /*#__PURE__*/React.createElement("textarea", {
+    value: txt,
+    onChange: e => setTxt(e.target.value),
+    rows: 7,
+    style: {
+      width: "100%",
+      maxWidth: 360,
+      fontFamily: MONO,
+      fontSize: 13,
+      padding: 10,
+      borderRadius: 8,
+      border: "1px solid #8884",
+      boxSizing: "border-box"
+    }
+  }), s && /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 14
+    }
+  }, /*#__PURE__*/React.createElement(FcGrid, {
+    min: 150
+  }, /*#__PURE__*/React.createElement(FcOut, {
+    label: "Count",
+    value: s.n
+  }), /*#__PURE__*/React.createElement(FcOut, {
+    strong: true,
+    label: "Mean",
+    value: fnF(s.mean, 4)
+  }), /*#__PURE__*/React.createElement(FcOut, {
+    label: "Sample SD",
+    value: fnF(s.sd, 4)
+  }), /*#__PURE__*/React.createElement(FcOut, {
+    label: "Population SD",
+    value: fnF(s.sdPop, 4)
+  }), /*#__PURE__*/React.createElement(FcOut, {
+    label: "Sum",
+    value: fnF(s.sum, 4)
+  }), s.b != null && /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(FcOut, {
+    strong: true,
+    label: "Slope (b)",
+    value: fnF(s.b, 4)
+  }), /*#__PURE__*/React.createElement(FcOut, {
+    label: "Intercept (a)",
+    value: fnF(s.a, 4)
+  }), /*#__PURE__*/React.createElement(FcOut, {
+    label: "Correlation (r)",
+    value: fnF(s.r, 4)
+  }))), s.b != null && /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 12,
+      display: "flex",
+      gap: 10,
+      alignItems: "end"
+    }
+  }, /*#__PURE__*/React.createElement(Field, {
+    label: "Forecast y for x ="
+  }, /*#__PURE__*/React.createElement(NI, {
+    v: px,
+    onChange: setPx,
+    width: 100
+  })), /*#__PURE__*/React.createElement("div", {
+    style: {
+      paddingBottom: 9,
+      fontFamily: MONO,
+      fontSize: 14
+    }
+  }, fnF(s.a + s.b * fnN(px), 4)))));
+}
+function CalcModule() {
+  const [tab, setTab] = useState("tvm");
+  const T = useT();
+  return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(Card, null, /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 17,
+      fontWeight: 600,
+      letterSpacing: -.2,
+      color: T.text
+    }
+  }, "Financial calculator"), /*#__PURE__*/React.createElement("div", {
+    style: {
+      fontSize: 12.5,
+      color: T.textSec,
+      marginTop: 6,
+      lineHeight: 1.6,
+      maxWidth: 640
+    }
+  }, "Time value of money, cash-flow analysis, loan schedules, bonds, depreciation, break-even and statistics. Nothing here is stored or sent anywhere."), /*#__PURE__*/React.createElement("div", {
+    style: {
+      marginTop: 14,
+      overflowX: "auto"
+    }
+  }, /*#__PURE__*/React.createElement(Segment, {
+    options: [["tvm", "Time value"], ["cash", "NPV · IRR"], ["amort", "Loan schedule"], ["bond", "Bonds"], ["dep", "Depreciation"], ["biz", "Break-even · rates"], ["stat", "Statistics"]],
+    value: tab,
+    onChange: setTab
+  }))), tab === "tvm" && /*#__PURE__*/React.createElement(FcTvm, null), tab === "cash" && /*#__PURE__*/React.createElement(FcCash, null), tab === "amort" && /*#__PURE__*/React.createElement(FcAmort, null), tab === "bond" && /*#__PURE__*/React.createElement(FcBond, null), tab === "dep" && /*#__PURE__*/React.createElement(FcDep, null), tab === "biz" && /*#__PURE__*/React.createElement(FcBiz, null), tab === "stat" && /*#__PURE__*/React.createElement(FcStats, null));
+}
 function ValuationStudio() {
   const [dark, setDark] = useState(false);
   const T = dark ? THEMES.dark : THEMES.light;
@@ -33974,7 +35078,7 @@ Do not give a buy, sell or hold recommendation, and do not predict the share pri
       fontSize: 11.5,
       marginTop: 1
     }
-  }, (space === "dcf" ? [co.name || "No company yet", mkt.name, co.basis, `${cur} ${unit}`].filter(Boolean).join(" · ") : space === "fpa" ? "Budget against actual · year-on-year bridges · ₹ crore" : space === "find" ? "Every company in this edition, by name or industry" : space === "research" ? "Annual reports and filings · AI analysis" : "47 verified companies and the pre-loaded library · ₹ crore")))), React.createElement("div", {
+  }, (space === "dcf" ? [co.name || "No company yet", mkt.name, co.basis, `${cur} ${unit}`].filter(Boolean).join(" · ") : space === "fpa" ? "Budget against actual · year-on-year bridges · ₹ crore" : space === "find" ? "Every company in this edition, by name or industry" : space === "research" ? "Annual reports and filings · AI analysis" : space === "calc" ? "Time value · NPV · IRR · loans · bonds · depreciation" : "47 verified companies and the pre-loaded library · ₹ crore")))), React.createElement("div", {
     style: {
       display: "flex",
       gap: 9,

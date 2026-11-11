@@ -18,6 +18,7 @@ It runs in any browser, on a phone or a laptop, with nothing to install and no s
 | **Credit risk** | A weighted scorecard, Altman Z-score, Piotroski F-score, Beneish M-score, Zmijewski score and a synthetic rating from interest coverage, with stress scenarios. |
 | **Working capital** | Receivable, inventory and payable days against peers, the cash conversion cycle, and the cash released by moving to a chosen target. |
 | **FP&A variance** | Budget against actual, with revenue variance split into price, mix and volume and an EBITDA bridge that adds up exactly. |
+| **Financial calculator** | Time value of money, NPV, IRR and payback on any cash-flow series, loan schedules, bond price, yield and duration, depreciation, break-even and regression. |
 | **Reports & AI** | Read an annual report or filing you upload. Inside Claude, an AI analyst can also summarise it and answer questions. |
 
 ![DCF valuation](docs/screenshots/dcf.png)

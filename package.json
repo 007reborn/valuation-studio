@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node build.js",
     "build:public": "node build.js --public && cp valuation_studio_public.html docs/index.html",
-    "test": "node test_engine2.js"
+    "test": "node test_engine2.js && node test_calc.js"
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",
