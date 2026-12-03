@@ -12,12 +12,12 @@
     box-sizing:border-box;
     padding-top:env(safe-area-inset-top,0px);
     padding-bottom:env(safe-area-inset-bottom,0px);
-    --bg:#F1F3F7; --fg:#1B2029; --muted:#57616F;
+    --bg:#F7F4F1; --fg:#2B2B45; --muted:#696670;
   }
   @media (prefers-color-scheme: dark){
-    :root:not([data-theme="light"]){ --bg:#0E1319; --fg:#E5EBF3; --muted:#9FAABA; }
+    :root:not([data-theme="light"]){ --bg:#1C1729; --fg:#F4EFE6; --muted:#BCB7AD; }
   }
-  :root[data-theme="dark"]{ --bg:#0E1319; --fg:#E5EBF3; --muted:#9FAABA; }
+  :root[data-theme="dark"]{ --bg:#1C1729; --fg:#F4EFE6; --muted:#BCB7AD; }
   html{ height:100%; scroll-padding-top:env(safe-area-inset-top,0px); }
   body{ margin:0; height:100%; background:var(--bg); color:var(--fg);
         font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;
@@ -3123,65 +3123,65 @@ const PRESETS = {
 const THEMES = {
   light: {
     dark: false,
-    canvas: "#F1F3F7",
-    surface: "#FFFFFF",
-    surfaceAlt: "#F7F9FC",
-    surfaceSunk: "#EEF1F6",
-    primary: "#1A6BD4",
-    primaryDark: "#0F4CA1",
-    primaryTint: "#E6F0FD",
-    primarySoft: "#F2F7FE",
-    green: "#0F7B47",
-    greenTint: "#E4F5EC",
-    red: "#C4302B",
-    redTint: "#FCEAE9",
-    amber: "#9A5B00",
-    amberTint: "#FDF2E0",
-    violet: "#5B3FBF",
-    violetTint: "#EFEBFC",
-    text: "#1B2029",
-    textSec: "#57616F",
-    textMute: "#8B94A3",
-    border: "#DFE4EC",
-    borderStrong: "#C4CCD9",
-    tipBg: "#1B2029",
-    tipText: "#EEF1F6",
-    sh1: "0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.05)",
-    sh2: "0 4px 14px rgba(16,24,40,.08), 0 1px 3px rgba(16,24,40,.04)",
-    sh3: "0 10px 32px rgba(16,24,40,.13)",
-    heatPos: ["#BEE7CE", "#D3EEDD", "#E4F5EC", "#EFF9F3"],
-    heatNeg: ["#FDF0EF", "#FBE2E0", "#F7CFCC", "#F2BAB6"]
+    canvas: "#F7F4F1",
+    surface: "#FFFDF8",
+    surfaceAlt: "#FAF7F2",
+    surfaceSunk: "#F0EAE3",
+    primary: "#194D99",
+    primaryDark: "#133B76",
+    primaryTint: "#E3E9F4",
+    primarySoft: "#EEF2F9",
+    green: "#1D6A6D",
+    greenTint: "#E1F0F0",
+    red: "#9C2B3A",
+    redTint: "#F6E3E5",
+    amber: "#816933",
+    amberTint: "#FBF0D6",
+    violet: "#4B6471",
+    violetTint: "#E4EAED",
+    text: "#2B2B45",
+    textSec: "#4B6471",
+    textMute: "#7D7984",
+    border: "#E2DDD6",
+    borderStrong: "#D0CAC1",
+    tipBg: "#2B2B45",
+    tipText: "#F4EFE6",
+    sh1: "0 1px 2px rgba(43,43,69,.05), 0 1px 3px rgba(43,43,69,.05)",
+    sh2: "0 4px 14px rgba(43,43,69,.08), 0 1px 3px rgba(43,43,69,.04)",
+    sh3: "0 10px 32px rgba(43,43,69,.13)",
+    heatPos: ["#B9DCDD", "#CDE6E7", "#E1F0F0", "#EEF6F6"],
+    heatNeg: ["#FAF0F1", "#F4DEE1", "#ECC7CC", "#E2AEB5"]
   },
   dark: {
     dark: true,
-    canvas: "#0E1319",
-    surface: "#171D25",
-    surfaceAlt: "#1E252E",
-    surfaceSunk: "#121820",
-    primary: "#6FADF5",
-    primaryDark: "#A7CDFA",
-    primaryTint: "#18293D",
-    primarySoft: "#141D28",
-    green: "#4FCB93",
-    greenTint: "#12291F",
-    red: "#F0847E",
-    redTint: "#2E1917",
-    amber: "#E0AE5E",
-    amberTint: "#2C2214",
-    violet: "#A292EE",
-    violetTint: "#211E33",
-    text: "#E5EBF3",
-    textSec: "#9FAABA",
-    textMute: "#6B7889",
-    border: "#28313C",
-    borderStrong: "#3B4654",
-    tipBg: "#2B343F",
-    tipText: "#E5EBF3",
+    canvas: "#1C1729",
+    surface: "#2B2B45",
+    surfaceAlt: "#323250",
+    surfaceSunk: "#211B30",
+    primary: "#90A7D3",
+    primaryDark: "#B8C8E6",
+    primaryTint: "#33405F",
+    primarySoft: "#272A44",
+    green: "#8CC5C9",
+    greenTint: "#28474B",
+    red: "#E59AA4",
+    redTint: "#4A2B36",
+    amber: "#ECAF26",
+    amberTint: "#3A3020",
+    violet: "#BDC5CF",
+    violetTint: "#33364A",
+    text: "#F4EFE6",
+    textSec: "#BDC5CF",
+    textMute: "#8F8A99",
+    border: "#3E3E5C",
+    borderStrong: "#515166",
+    tipBg: "#383850",
+    tipText: "#F4EFE6",
     sh1: "0 1px 2px rgba(0,0,0,.4)",
     sh2: "0 4px 14px rgba(0,0,0,.45)",
     sh3: "0 10px 32px rgba(0,0,0,.6)",
-    heatPos: ["#17492E", "#123A25", "#10301E", "#0D2418"],
-    heatNeg: ["#331A19", "#42201E", "#502724", "#5E2E29"]
+    heatPos: ["#1E5651", "#194743", "#153B38", "#11302E"],
+    heatNeg: ["#3A2230", "#4A2B36", "#5A333F", "#6A3B48"]
   }
 };
 const ThemeCtx = createContext(THEMES.light);

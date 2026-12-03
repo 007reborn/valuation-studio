@@ -45,7 +45,7 @@ function verdictVs(v, med, hi) {
   if (Math.abs(d) <= tol) return "level";
   return (d > 0) === hi ? "better" : "worse";
 }
-const seriesPal = T => T.dark ? ["#3987e5", "#d95926", "#199e70"] : ["#2a78d6", "#eb6834", "#1baf7a"];
+const seriesPal = T => T.dark ? ["#718EB8", "#ECAF26", "#9BC3C2"] : ["#194D99", "#B07D14", "#2E8E96"];
 /* Year labels follow the company in focus: live companies keep their own fiscal years (FY2025 for a December year-end). */
 const ylab = (c, j) => c && c.yl ? c.yl[j] : SUITE.years[j];
 const yLabel = i => { try { const c = SUITE.byId[SuiteSel.get().focus]; if (c && c.yl) return c.yl[i]; } catch {} return SUITE.years[i]; };

@@ -383,7 +383,7 @@ function AiDock({ space, setSpace, aiAvail, sampleRef, aiMessage, flash }) {
   const panel = narrow ? { left: 0, right: 0, top: 0, bottom: 0, borderRadius: 0, width: "100%" } : { right: 16, bottom: 16, top: 16, width: Math.min(440, W - 32), borderRadius: 16 };
   return <>
     {!open && <button onClick={() => setOpen(true)} aria-label="Ask Claude, the AI analyst" style={{ position: "fixed", right: narrow ? 12 : 18, bottom: narrow ? 12 : 18, zIndex: 60, display: "inline-flex", alignItems: "center", gap: 8,
-      background: T.primary, color: T.dark ? "#0E1319" : "#fff", border: "none", borderRadius: 999, padding: narrow ? "9px 14px" : "11px 18px", fontFamily: SANS, fontSize: narrow ? 12.5 : 13.5, fontWeight: 600, cursor: "pointer", boxShadow: T.sh3 }}>
+      background: T.primary, color: T.dark ? "#1C1729" : "#fff", border: "none", borderRadius: 999, padding: narrow ? "9px 14px" : "11px 18px", fontFamily: SANS, fontSize: narrow ? 12.5 : 13.5, fontWeight: 600, cursor: "pointer", boxShadow: T.sh3 }}>
       <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 6.6L21 11l-6.8 2.4L12 20l-2.2-6.6L3 11l6.8-2.4z" fill="currentColor" /></svg>Ask Claude</button>}
     {open && <div role="dialog" aria-label="AI analyst" style={{ position: "fixed", zIndex: 70, background: T.surface, border: narrow ? "none" : `1px solid ${T.border}`, boxShadow: T.sh3, display: "flex", flexDirection: "column", overflow: "hidden", ...panel }}>
       <div style={{ padding: "12px 14px", borderBottom: `1px solid ${T.border}`, display: "flex", gap: 10, alignItems: "flex-start" }}>
